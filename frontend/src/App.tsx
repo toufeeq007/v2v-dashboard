@@ -11,7 +11,6 @@ import { TopBar } from "./components/TopBar";
 import { VirtualTrack } from "./components/VirtualTrack";
 import { useV2VSocket } from "./hooks/useV2VSocket";
 import type {
-  CarId,
   CarState,
   DashboardTab,
   DataSourceMode,
@@ -29,10 +28,9 @@ function TelemetrySidebar({
   histories,
 }: {
   cars: CarState[];
-  histories: Record<CarId, number[]>;
+  histories: Record<string, number[]>;
 }) {
-  const carA = cars.find((car) => car.id === "A") ?? null;
-  const carB = cars.find((car) => car.id === "B") ?? null;
+  const sortedCars = [...cars].sort((a, b) => a.id.localeCompare(b.id));
 
   return (
     <aside
@@ -49,13 +47,19 @@ function TelemetrySidebar({
           </h2>
         </div>
         <span className="shrink-0 whitespace-nowrap rounded border border-line bg-[#0b111c] px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.12em] text-slate-500">
-          <span className="text-slate-300">{cars.length}</span>/2 online
+          <span className="text-slate-300">{cars.length}</span> online
         </span>
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
-        <CarTelemetryCard carId="A" car={carA} history={histories.A} />
-        <CarTelemetryCard carId="B" car={carB} history={histories.B} />
+        {sortedCars.map((car) => (
+          <CarTelemetryCard
+            key={car.id}
+            carId={car.id}
+            car={car}
+            history={histories[car.id] ?? []}
+          />
+        ))}
       </div>
     </aside>
   );
@@ -77,6 +81,7 @@ export default function App() {
     injectDrift,
     setMode,
     resetSession,
+    setCarCount,
   } = useV2VSocket();
 
   const [activeTab, setActiveTab] = useState<DashboardTab>("live");
@@ -84,10 +89,7 @@ export default function App() {
     null,
   );
   const [packetLogOpen, setPacketLogOpen] = useState(false);
-  const [imuHistory, setImuHistory] = useState<Record<CarId, number[]>>(() => ({
-    A: [],
-    B: [],
-  }));
+  const [imuHistory, setImuHistory] = useState<Record<string, number[]>>(() => ({}));
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -111,31 +113,31 @@ export default function App() {
   useEffect(() => {
     if (state.cars.length === 0) {
       setImuHistory((previous) =>
-        previous.A.length === 0 && previous.B.length === 0
-          ? previous
-          : { A: [], B: [] },
+        Object.keys(previous).length === 0 ? previous : {},
       );
       return;
     }
 
     setImuHistory((previous) => {
-      const next: Record<CarId, number[]> = {
-        A: previous.A,
-        B: previous.B,
-      };
+      const next: Record<string, number[]> = { ...previous };
       let changed = false;
 
       for (const car of state.cars) {
-        const carId: string = car.id;
-        if (carId !== "A" && carId !== "B") continue;
-
+        const carId = car.id;
         const reading = Number.isFinite(car.imu_peak_g)
           ? Math.max(0, car.imu_peak_g)
           : 0;
-        next[carId] = [...previous[carId], reading].slice(
-          -IMU_HISTORY_LENGTH,
-        );
+        const history = previous[carId] ?? [];
+        next[carId] = [...history, reading].slice(-IMU_HISTORY_LENGTH);
         changed = true;
+      }
+
+      // Remove history for cars that are no longer present
+      for (const carId of Object.keys(previous)) {
+        if (!state.cars.some((c) => c.id === carId)) {
+          delete next[carId];
+          changed = true;
+        }
       }
 
       return changed ? next : previous;
@@ -303,6 +305,7 @@ export default function App() {
         onInjectFake={handleInjectFake}
         onInjectDrift={handleInjectDrift}
         onModeChange={handleModeChange}
+        onSetCarCount={setCarCount}
       />
 
       <main className="flex min-h-0 flex-1 flex-col px-3 pb-3 pt-3 sm:px-4 sm:pb-4 sm:pt-3.5">

@@ -219,7 +219,99 @@ def test_scenarios_and_controls() -> None:
         assert state["cars"][0]["abstain_reason"] is None
 
 
+def test_car_count_and_multihop_relay() -> None:
+    with _fresh_client() as client:
+        _reset(client)
+
+        # --- POST /api/sim/cars with count=6 spawns A-F -----------------------
+        r = client.post("/api/sim/cars", json={"count": 6})
+        assert r.status_code == 200, r.text
+        assert r.json()["car_count"] == 6
+
+        state = client.get("/api/state").json()
+        assert state["car_count"] == 6
+        car_ids = [c["id"] for c in state["cars"]]
+        assert car_ids == ["A", "B", "C", "D", "E", "F"], car_ids
+
+        # A and B are HW (is_virtual=False), C-F are SIM (is_virtual=True)
+        for car in state["cars"]:
+            if car["id"] in ("A", "B"):
+                assert car["is_virtual"] is False, car
+            else:
+                assert car["is_virtual"] is True, car
+
+        # --- multihop_relay_chain: 3 hops deduped, then B verifies ------------
+        _reset(client)
+        # Scenario requires at least 4 cars; endpoint should auto-adjust
+        r = client.post("/api/sim/scenario/multihop_relay_chain")
+        assert r.status_code == 200, r.text
+
+        state = client.get("/api/state").json()
+        assert state["car_count"] >= 4
+        hazard = next(h for h in state["hazards"] if h["uid"] == "H-0120-L1")
+        # Initially: A's claim + 3 relayed copies (C, D, B as RSUs) all origin A
+        assert hazard["independent_sources"] == 1, hazard
+        assert hazard["total_reports"] == 4, hazard  # 1 claim + 3 relays
+        assert hazard["state"] == "CANDIDATE", hazard
+
+        # Check packet statuses: 1 ACCEPTED (A's claim), 3 DEDUPED (relays)
+        accepted = [p for p in state["recent_packets"] if p["status"] == "ACCEPTED"]
+        deduped = [p for p in state["recent_packets"] if p["status"] == "DEDUPED"]
+        assert len(accepted) == 1, accepted
+        assert len(deduped) == 3, deduped
+        # All deduped packets should have origin_id="A" and hops 1, 2, 3
+        for p in deduped:
+            assert p["origin_id"] == "A", p
+            assert p["hop"] in (1, 2, 3), p
+
+        # Manually trigger B's independent detection (origin_id="B", hop=0)
+        # In live mode this would happen naturally when B reaches the hazard.
+        # In scenario mode, we submit it directly via the engine.
+        import main
+        now_ms = int(time.time() * 1000)
+        result = main.simulator.engine.submit_camera(
+            uid="H-0120-L1",
+            pos_cm=120.0,
+            lane=1,
+            origin_id="B",
+            label="POT",
+            source_id="B",
+            hop=0,
+            ts_ms=now_ms,
+            latency_ms=9.2,
+            reporter_lane=1,
+        )
+        main.simulator._emit(result)
+        _sync_from_sim(client)
+
+        state = client.get("/api/state").json()
+        hazard = next(h for h in state["hazards"] if h["uid"] == "H-0120-L1")
+        assert hazard["state"] == "VERIFIED", hazard
+        assert hazard["independent_sources"] == 2, hazard  # A + B
+        assert hazard["total_reports"] == 5, hazard  # 1 A + 3 relays + 1 B
+
+        # Existing 5 scenarios and inject/fake still work
+        _reset(client)
+        assert client.post("/api/sim/scenario/normal_confirmation").status_code == 200
+        state = client.get("/api/state").json()
+        hazard = next(h for h in state["hazards"] if h["uid"] == "H-0120-L1")
+        assert hazard["state"] == "VERIFIED"
+
+        _reset(client)
+        r = client.post("/api/sim/inject/fake")
+        assert r.status_code == 200
+        assert r.json()["packet"]["status"] == "REJECTED_BAD_TAG"
+
+
+def _sync_from_sim(client) -> None:
+    """Mirror simulator state into broadcast buffers (like _sync_state_from_simulator)."""
+    import main
+    main._sync_state_from_simulator(persist=True, log_telemetry=False)
+    # No broadcast in test client context
+
+
 if __name__ == "__main__":
     test_relay_flood_and_fake_alert_smoke()
     test_scenarios_and_controls()
+    test_car_count_and_multihop_relay()
     print("ALL TESTS PASSED")

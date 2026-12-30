@@ -21,6 +21,7 @@ const OFFLINE_AFTER_ATTEMPTS = 3;
 const INITIAL_STATE: DashboardState = {
   type: "state_update",
   mode: "SIM",
+  car_count: 2,
   cars: [],
   hazards: [],
   recent_packets: [],
@@ -91,6 +92,7 @@ export interface V2VSocketApi {
   injectDrift: () => Promise<void>;
   setMode: (mode: DataSourceMode) => Promise<void>;
   resetSession: () => Promise<void>;
+  setCarCount: (count: number) => Promise<void>;
 }
 
 /**
@@ -293,6 +295,10 @@ export function useV2VSocket(): V2VSocketApi {
     await postJson("/api/session/reset");
   }, []);
 
+  const setCarCount = useCallback(async (count: number): Promise<void> => {
+    await postJson("/api/sim/cars", { count });
+  }, []);
+
   return {
     state,
     connectionStatus,
@@ -304,5 +310,6 @@ export function useV2VSocket(): V2VSocketApi {
     injectDrift,
     setMode,
     resetSession,
+    setCarCount,
   };
 }

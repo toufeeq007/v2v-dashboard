@@ -63,6 +63,7 @@ def build_state_update() -> dict[str, Any]:
     return {
         "type": "state_update",
         "mode": data_source,
+        "car_count": simulator.car_count,
         "cars": [
             car.model_dump(mode="json")
             for _, car in sorted(cars.items(), key=lambda item: item[0])
@@ -287,6 +288,21 @@ async def inject_drift() -> dict[str, Any]:
     _sync_state_from_simulator(persist=True)
     await manager.broadcast(build_state_update())
     return {"status": "ok", **info}
+
+
+class CarCountRequest(BaseModel):
+    count: int
+
+
+@app.post("/api/sim/cars")
+async def set_car_count(payload: CarCountRequest) -> dict[str, Any]:
+    """Adjust the number of active vehicles (2–8). A and B are HW; C–H are SIM."""
+
+    n = max(2, min(8, int(payload.count)))
+    simulator.set_car_count(n)
+    _sync_state_from_simulator(persist=False)
+    await manager.broadcast(build_state_update())
+    return {"status": "ok", "car_count": simulator.car_count}
 
 
 class ModeRequest(BaseModel):

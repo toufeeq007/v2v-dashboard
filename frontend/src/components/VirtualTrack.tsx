@@ -2,7 +2,6 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Route } from "lucide-react";
 import type {
   CamLabel,
-  CarId,
   CarState,
   ConnectionStatus,
   HazardEvent,
@@ -35,10 +34,21 @@ const LANE_CENTERS: Record<Lane, number> = {
 };
 const RULER_TICKS = Array.from({ length: 13 }, (_, index) => index * 20);
 
-const CAR_COLORS: Record<CarId, string> = {
-  A: "#22d3ee",
-  B: "#34d399",
+// Distinct colors for all cars A–H (A/B = HW, C–H = SIM)
+const VIRTUAL_CAR_COLORS: Record<string, string> = {
+  C: "#f472b6", // pink-400
+  D: "#a78bfa", // violet-400
+  E: "#60a5fa", // blue-400
+  F: "#fb923c", // orange-400
+  G: "#4ade80", // green-400
+  H: "#fda4af", // rose-300
 };
+
+function getCarColor(carId: string): string {
+  if (carId === "A") return "#22d3ee"; // cyan-400
+  if (carId === "B") return "#34d399"; // emerald-400
+  return VIRTUAL_CAR_COLORS[carId] ?? VIRTUAL_CAR_COLORS.C;
+}
 
 const CONE_COLORS: Record<CamLabel, string> = {
   POT: "#fbbf24",
@@ -69,6 +79,17 @@ const HAZARD_LEGEND: readonly HazardState[] = [
 const MONO_FONT =
   '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
+function shadeColor(hex: string, factor: number): string {
+  // Darken a hex color by factor (0 = black, 1 = original)
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const dr = Math.round(r * factor);
+  const dg = Math.round(g * factor);
+  const db = Math.round(b * factor);
+  return `#${dr.toString(16).padStart(2, "0")}${dg.toString(16).padStart(2, "0")}${db.toString(16).padStart(2, "0")}`;
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
@@ -83,7 +104,7 @@ function laneToY(lane: Lane): number {
 
 function coneColor(car: CarState): string {
   if (car.abstain_reason) return "#64748b";
-  if (car.cam_label === "CLR") return CAR_COLORS[car.id];
+  if (car.cam_label === "CLR") return getCarColor(car.id);
   return CONE_COLORS[car.cam_label] ?? CONE_COLORS.CLR;
 }
 
@@ -173,18 +194,21 @@ function CameraCone({ car }: { car: CarState }) {
 function VehicleGlyph({ car }: { car: CarState }) {
   const x = cmToX(car.pos_cm);
   const y = laneToY(car.lane);
-  const color = CAR_COLORS[car.id];
+  const color = getCarColor(car.id);
   const posLabel = Math.round(car.pos_cm);
+  const isVirtual = car.is_virtual === true;
+  const hwSimLabel = isVirtual ? "SIM" : "HW";
+  const hwSimColor = isVirtual ? "#64748b" : color; // slate for SIM, car color for HW
 
   return (
     <g
       className="car-motion pointer-events-none"
       style={{ transform: `translate(${x}px, ${y}px)` }}
       role="img"
-      aria-label={`Car ${car.id} at ${posLabel} centimeters, lane ${car.lane}`}
+      aria-label={`Car ${car.id} (${hwSimLabel}) at ${posLabel} centimeters, lane ${car.lane}`}
     >
       <title>
-        Car {car.id} · {posLabel} cm · Lane {car.lane}
+        Car {car.id} ({hwSimLabel}) · {posLabel} cm · Lane {car.lane}
       </title>
 
       {/* Ground contact shadow */}
@@ -239,6 +263,19 @@ function VehicleGlyph({ car }: { car: CarState }) {
         fill={color}
       >
         {car.id}
+      </text>
+
+      {/* HW/SIM tag */}
+      <text
+        x={2}
+        y={17}
+        textAnchor="middle"
+        fontFamily={MONO_FONT}
+        fontSize={7.5}
+        fontWeight={700}
+        fill={hwSimColor}
+      >
+        {hwSimLabel}
       </text>
 
       {/* Headlights + forward sensor */}
@@ -522,16 +559,31 @@ export function VirtualTrack({
               <stop offset="100%" stopColor="#34d399" stopOpacity="0" />
             </linearGradient>
 
-            <linearGradient id="car-grad-A" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#0c4a5e" />
-              <stop offset="55%" stopColor="#164e63" />
-              <stop offset="100%" stopColor="#0e7490" />
-            </linearGradient>
-            <linearGradient id="car-grad-B" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#065f46" />
-              <stop offset="55%" stopColor="#064e3b" />
-              <stop offset="100%" stopColor="#047857" />
-            </linearGradient>
+            {cars.map((car) => {
+              const color = getCarColor(car.id);
+              // Create gradient stops based on the car color
+              const baseColor = color;
+              // Darker variants for gradient
+              const stops = [
+                { offset: "0%", stopColor: shadeColor(baseColor, 0.15) },
+                { offset: "55%", stopColor: shadeColor(baseColor, 0.25) },
+                { offset: "100%", stopColor: shadeColor(baseColor, 0.4) },
+              ];
+              return (
+                <linearGradient
+                  key={car.id}
+                  id={`car-grad-${car.id}`}
+                  x1="0"
+                  y1="0"
+                  x2="1"
+                  y2="0"
+                >
+                  {stops.map((stop, idx) => (
+                    <stop key={idx} offset={stop.offset} stopColor={stop.stopColor} />
+                  ))}
+                </linearGradient>
+              );
+            })}
 
             {cars.map((car) => {
               const opacity = coneOpacity(car);

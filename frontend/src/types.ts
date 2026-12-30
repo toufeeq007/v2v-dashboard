@@ -1,4 +1,4 @@
-export type CarId = "A" | "B";
+export type CarId = string; // Supports "A" through "H" (A/B = HW, C-H = SIM)
 
 export type Lane = 1 | 2;
 
@@ -34,6 +34,7 @@ export interface CarState {
   fps_x10: number;
   imu_peak_g: number;
   abstain_reason: string | null;
+  is_virtual?: boolean; // False for A/B (HW), True for C-H (SIM)
 }
 
 export interface LineageNode {
@@ -71,6 +72,7 @@ export interface PacketLog {
 export interface DashboardState {
   type: "state_update";
   mode: DataSourceMode;
+  car_count: number;
   cars: CarState[];
   hazards: HazardEvent[];
   recent_packets: PacketLog[];

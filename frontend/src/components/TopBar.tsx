@@ -6,6 +6,8 @@ import {
   Monitor,
   Pause,
   Play,
+  Plus,
+  Minus,
   Radar,
   RotateCcw,
   ShieldAlert,
@@ -13,7 +15,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type {
-  CarId,
   ConnectionStatus,
   DashboardState,
   DashboardTab,
@@ -31,6 +32,7 @@ export interface TopBarProps {
   onInjectFake: () => void;
   onInjectDrift: () => void;
   onModeChange: (mode: DataSourceMode) => void;
+  onSetCarCount: (count: number) => void;
 }
 
 interface TabItem {
@@ -92,9 +94,16 @@ const CONNECTION_META: Record<
   },
 };
 
-function CarBadge({ id, online }: { id: CarId; online: boolean }) {
-  const accentDot = id === "A" ? "bg-cyan-400" : "bg-emerald-400";
-  const accentText = id === "A" ? "text-cyan-300" : "text-emerald-300";
+function CarBadge({ id, online, isVirtual }: { id: string; online: boolean; isVirtual?: boolean }) {
+  const isHW = !isVirtual;
+  const isA = id === "A";
+  const isB = id === "B";
+  const accentDot = isA ? "bg-cyan-400" : isB ? "bg-emerald-400" : "bg-slate-400";
+  const accentText = isA ? "text-cyan-300" : isB ? "text-emerald-300" : "text-slate-300";
+  const tag = isHW ? "HW" : "SIM";
+  const tagClass = isHW
+    ? "bg-cyan-400/15 text-cyan-300 border-cyan-400/30"
+    : "bg-slate-500/15 text-slate-300 border-slate-500/30";
 
   return (
     <div
@@ -103,7 +112,7 @@ function CarBadge({ id, online }: { id: CarId; online: boolean }) {
           ? "border-line bg-[#0d1522] text-slate-200"
           : "border-line/70 bg-transparent text-slate-500"
       }`}
-      title={`Car ${id} telemetry link ${online ? "online" : "offline"}`}
+      title={`Car ${id} (${tag}) telemetry link ${online ? "online" : "offline"}`}
     >
       <span className="relative flex h-1.5 w-1.5 items-center justify-center">
         {online ? (
@@ -121,6 +130,11 @@ function CarBadge({ id, online }: { id: CarId; online: boolean }) {
       <span className={online ? accentText : "text-slate-600"}>
         {online ? "ONLINE" : "OFFLINE"}
       </span>
+      <span
+        className={`inline-flex h-4 min-w-[28px] items-center justify-center rounded border px-1 font-mono text-[7px] font-semibold uppercase leading-none tracking-[0.04em] ${tagClass}`}
+      >
+        {tag}
+      </span>
     </div>
   );
 }
@@ -136,9 +150,9 @@ export function TopBar({
   onInjectFake,
   onInjectDrift,
   onModeChange,
+  onSetCarCount,
 }: TopBarProps) {
   const connection = CONNECTION_META[connectionStatus];
-  const onlineCars = new Set(state.cars.map((car) => car.id));
 
   return (
     <header className="relative z-30 shrink-0 border-b border-line/90 bg-[#0a101a]/95 shadow-[0_12px_32px_-24px_rgba(0,0,0,0.95)] backdrop-blur-md">
@@ -187,8 +201,58 @@ export function TopBar({
 
         <div className="flex shrink-0 items-center gap-2.5">
           <div className="flex items-center gap-1.5" aria-label="Vehicle links">
-            <CarBadge id="A" online={onlineCars.has("A")} />
-            <CarBadge id="B" online={onlineCars.has("B")} />
+            {state.cars.slice(0, 4).map((car) => (
+              <CarBadge
+                key={car.id}
+                id={car.id}
+                online={true}
+                isVirtual={car.is_virtual}
+              />
+            ))}
+            {state.cars.length > 4 && (
+              <span
+                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line/70 bg-transparent px-2 font-mono text-[9.5px] tracking-[0.06em] text-slate-500"
+                title={`${state.cars.length - 4} additional virtual vehicles`}
+              >
+                <span className="relative flex h-1.5 w-1.5 items-center justify-center">
+                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-slate-500/50" />
+                </span>
+                <span>+{state.cars.length - 4} SIM</span>
+              </span>
+            )}
+          </div>
+
+          <div className="hidden h-5 w-px bg-line sm:block" aria-hidden="true" />
+
+          {/* Car count stepper */}
+          <div
+            className="flex items-center gap-1 rounded-lg border border-line bg-[#0b111c] p-0.5"
+            role="group"
+            aria-label="Vehicle count"
+          >
+            <button
+              type="button"
+              onClick={() => onSetCarCount(Math.max(2, (state.car_count ?? 2) - 1))}
+              disabled={state.car_count <= 2}
+              className="control-btn p-1.5 w-7 h-7 disabled:opacity-40 disabled:cursor-not-allowed"
+              title="Decrease vehicle count"
+              aria-label="Decrease vehicle count"
+            >
+              <Minus size={11} strokeWidth={2.5} />
+            </button>
+            <span className="w-10 text-center font-mono text-[10px] font-semibold text-slate-100">
+              {state.car_count ?? 2}
+            </span>
+            <button
+              type="button"
+              onClick={() => onSetCarCount(Math.min(8, (state.car_count ?? 2) + 1))}
+              disabled={state.car_count >= 8}
+              className="control-btn p-1.5 w-7 h-7 disabled:opacity-40 disabled:cursor-not-allowed"
+              title="Increase vehicle count"
+              aria-label="Increase vehicle count"
+            >
+              <Plus size={11} strokeWidth={2.5} />
+            </button>
           </div>
 
           <div className="hidden h-5 w-px bg-line sm:block" aria-hidden="true" />

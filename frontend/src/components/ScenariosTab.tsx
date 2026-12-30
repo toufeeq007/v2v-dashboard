@@ -19,7 +19,8 @@ export type ScenarioName =
   | "relay_flood"
   | "other_lane_disagree"
   | "false_stain"
-  | "camera_stall";
+  | "camera_stall"
+  | "multihop_relay_chain";
 
 export interface ScenariosTabProps {
   onRunScenario: (name: ScenarioName) => Promise<boolean>;
@@ -37,7 +38,7 @@ interface ScenarioTone {
 }
 
 const TONES: Record<
-  "emerald" | "amber" | "violet" | "rose" | "orange",
+  "emerald" | "amber" | "violet" | "rose" | "orange" | "cyan",
   ScenarioTone
 > = {
   emerald: {
@@ -75,6 +76,13 @@ const TONES: Record<
     tag: "border-orange-400/25 bg-orange-400/[0.07] text-orange-300/90",
     outcomeBox: "border-orange-400/25 bg-orange-400/[0.06]",
     outcomeText: "text-orange-300",
+  },
+  cyan: {
+    iconBox: "border-cyan-400/25 bg-cyan-400/[0.08] text-cyan-300",
+    cardAccent: "border-l-cyan-400/70",
+    tag: "border-cyan-400/25 bg-cyan-400/[0.07] text-cyan-300/90",
+    outcomeBox: "border-cyan-400/25 bg-cyan-400/[0.06]",
+    outcomeText: "text-cyan-300",
   },
 };
 
@@ -145,6 +153,17 @@ const SCENARIOS: readonly ScenarioDefinition[] = [
     tone: TONES.orange,
     icon: CameraOff,
   },
+  {
+    id: "multihop_relay_chain",
+    index: "06",
+    tag: "Multi-hop",
+    description:
+      "Car A detects a pothole; relays propagate A → C (hop 1) → D (hop 2) → B (hop 3). All 3 relays are deduped (origin A). When B independently sees the pothole, it adds a 2nd source and upgrades to VERIFIED.",
+    proves: "Origin Lineage Across Hops",
+    outcome: "3 Hops Deduped → Verified by B",
+    tone: TONES.cyan,
+    icon: GitBranch,
+  },
 ];
 
 export function ScenariosTab({
@@ -204,7 +223,7 @@ export function ScenariosTab({
           </div>
         </div>
         <span className="shrink-0 whitespace-nowrap rounded border border-line bg-[#0b111c] px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.12em] text-slate-500">
-          5 core cases
+          6 core cases
         </span>
       </header>
 

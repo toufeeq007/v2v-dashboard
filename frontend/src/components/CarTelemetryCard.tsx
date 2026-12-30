@@ -1,8 +1,8 @@
 import { Activity, Camera, Gauge, MapPin, TriangleAlert } from "lucide-react";
-import type { CamLabel, CarId, CarState } from "../types";
+import type { CamLabel, CarState } from "../types";
 
 export interface CarTelemetryCardProps {
-  carId: CarId;
+  carId: string;
   car: CarState | null;
   history: number[];
 }
@@ -13,26 +13,92 @@ interface CarTheme {
   badgeClass: string;
   laneClass: string;
   iconClass: string;
+  hwSimBadgeClass: string;
 }
 
-const CAR_THEME: Record<CarId, CarTheme> = {
-  A: {
-    accentHex: "#22d3ee",
-    borderClass: "border-l-cyan-400/70",
+// Distinct muted accent colors for virtual cars C–H
+const VIRTUAL_CAR_COLORS: Record<string, CarTheme> = {
+  C: {
+    accentHex: "#f472b6", // pink-400
+    borderClass: "border-l-pink-400/70",
     badgeClass:
-      "border-cyan-400/45 bg-cyan-400/10 text-cyan-300 shadow-[0_0_14px_-5px_rgba(34,211,238,0.65)]",
-    laneClass: "border-cyan-400/25 bg-cyan-400/[0.06] text-cyan-200",
-    iconClass: "text-cyan-300/80",
+      "border-pink-400/45 bg-pink-400/10 text-pink-300 shadow-[0_0_14px_-5px_rgba(244,114,182,0.55)]",
+    laneClass: "border-pink-400/25 bg-pink-400/[0.06] text-pink-200",
+    iconClass: "text-pink-300/80",
+    hwSimBadgeClass: "border-slate-500/45 bg-slate-500/10 text-slate-300",
   },
-  B: {
-    accentHex: "#34d399",
-    borderClass: "border-l-emerald-400/70",
+  D: {
+    accentHex: "#a78bfa", // violet-400
+    borderClass: "border-l-violet-400/70",
     badgeClass:
-      "border-emerald-400/45 bg-emerald-400/10 text-emerald-300 shadow-[0_0_14px_-5px_rgba(52,211,153,0.6)]",
-    laneClass: "border-emerald-400/25 bg-emerald-400/[0.06] text-emerald-200",
-    iconClass: "text-emerald-300/80",
+      "border-violet-400/45 bg-violet-400/10 text-violet-300 shadow-[0_0_14px_-5px_rgba(167,139,250,0.55)]",
+    laneClass: "border-violet-400/25 bg-violet-400/[0.06] text-violet-200",
+    iconClass: "text-violet-300/80",
+    hwSimBadgeClass: "border-slate-500/45 bg-slate-500/10 text-slate-300",
+  },
+  E: {
+    accentHex: "#60a5fa", // blue-400
+    borderClass: "border-l-blue-400/70",
+    badgeClass:
+      "border-blue-400/45 bg-blue-400/10 text-blue-300 shadow-[0_0_14px_-5px_rgba(96,165,250,0.55)]",
+    laneClass: "border-blue-400/25 bg-blue-400/[0.06] text-blue-200",
+    iconClass: "text-blue-300/80",
+    hwSimBadgeClass: "border-slate-500/45 bg-slate-500/10 text-slate-300",
+  },
+  F: {
+    accentHex: "#fb923c", // orange-400
+    borderClass: "border-l-orange-400/70",
+    badgeClass:
+      "border-orange-400/45 bg-orange-400/10 text-orange-300 shadow-[0_0_14px_-5px_rgba(251,146,60,0.55)]",
+    laneClass: "border-orange-400/25 bg-orange-400/[0.06] text-orange-200",
+    iconClass: "text-orange-300/80",
+    hwSimBadgeClass: "border-slate-500/45 bg-slate-500/10 text-slate-300",
+  },
+  G: {
+    accentHex: "#4ade80", // green-400
+    borderClass: "border-l-green-400/70",
+    badgeClass:
+      "border-green-400/45 bg-green-400/10 text-green-300 shadow-[0_0_14px_-5px_rgba(74,222,128,0.55)]",
+    laneClass: "border-green-400/25 bg-green-400/[0.06] text-green-200",
+    iconClass: "text-green-300/80",
+    hwSimBadgeClass: "border-slate-500/45 bg-slate-500/10 text-slate-300",
+  },
+  H: {
+    accentHex: "#fda4af", // rose-300
+    borderClass: "border-l-rose-300/70",
+    badgeClass:
+      "border-rose-300/45 bg-rose-300/10 text-rose-300 shadow-[0_0_14px_-5px_rgba(253,164,175,0.55)]",
+    laneClass: "border-rose-300/25 bg-rose-300/[0.06] text-rose-200",
+    iconClass: "text-rose-300/80",
+    hwSimBadgeClass: "border-slate-500/45 bg-slate-500/10 text-slate-300",
   },
 };
+
+function getCarTheme(carId: string, _isVirtual: boolean): CarTheme {
+  if (carId === "A") {
+    return {
+      accentHex: "#22d3ee",
+      borderClass: "border-l-cyan-400/70",
+      badgeClass:
+        "border-cyan-400/45 bg-cyan-400/10 text-cyan-300 shadow-[0_0_14px_-5px_rgba(34,211,238,0.65)]",
+      laneClass: "border-cyan-400/25 bg-cyan-400/[0.06] text-cyan-200",
+      iconClass: "text-cyan-300/80",
+      hwSimBadgeClass: "border-cyan-400/45 bg-cyan-400/10 text-cyan-300",
+    };
+  }
+  if (carId === "B") {
+    return {
+      accentHex: "#34d399",
+      borderClass: "border-l-emerald-400/70",
+      badgeClass:
+        "border-emerald-400/45 bg-emerald-400/10 text-emerald-300 shadow-[0_0_14px_-5px_rgba(52,211,153,0.6)]",
+      laneClass: "border-emerald-400/25 bg-emerald-400/[0.06] text-emerald-200",
+      iconClass: "text-emerald-300/80",
+      hwSimBadgeClass: "border-emerald-400/45 bg-emerald-400/10 text-emerald-300",
+    };
+  }
+  return VIRTUAL_CAR_COLORS[carId] ?? VIRTUAL_CAR_COLORS.C;
+}
 
 const CAM_PILL_CLASS: Record<CamLabel, string> = {
   POT: "border-amber-400/40 bg-amber-400/10 text-amber-300",
@@ -74,7 +140,7 @@ function sanitizeSamples(history: number[]): number[] {
 }
 
 interface ImuSparklineProps {
-  carId: CarId;
+  carId: string;
   samples: number[];
   accentHex: string;
 }
@@ -293,7 +359,8 @@ export function CarTelemetryCard({
   car,
   history,
 }: CarTelemetryCardProps) {
-  const theme = CAR_THEME[carId];
+  const isVirtual = car?.is_virtual ?? false;
+  const theme = getCarTheme(carId, isVirtual);
 
   const posCm = car ? finiteOrNull(car.pos_cm) : null;
   const speed = car ? finiteOrNull(car.speed_cm_s) : null;
@@ -349,6 +416,14 @@ export function CarTelemetryCard({
           >
             {car ? `L${car.lane}` : "--"}
           </span>
+          {car && (
+            <span
+              className={`inline-flex h-5 shrink-0 items-center rounded border px-1.5 font-mono text-[7.5px] font-semibold uppercase leading-none tracking-[0.05em] ${theme.hwSimBadgeClass}`}
+              title={isVirtual ? "Simulated traffic node" : "Physical hardware node"}
+            >
+              {isVirtual ? "SIM" : "HW"}
+            </span>
+          )}
         </div>
 
         <div

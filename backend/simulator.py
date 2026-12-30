@@ -4,9 +4,11 @@ The simulator advances vehicles, derives camera/IMU observations from fixed
 track hazards, feeds those observations into :class:`VerificationEngine`, and
 exposes new packet logs for the FastAPI layer to persist and broadcast.
 
-Two modes are supported:
-* default live corridor (``scenario is None``): both cars drive a continuous
-  240 cm loop past a Lane 1 pothole and a Lane 2 stalled-vehicle hazard;
+Modes:
+* default live corridor (``scenario is None``): 2–8 cars drive a continuous
+  240 cm loop past a Lane 1 pothole and a Lane 1 stalled-vehicle hazard.
+  Cars A and B are physical hardware nodes (HW); cars C–H are virtual
+  traffic nodes (SIM) when ``car_count > 2``.
 * named demo scenarios: cars hold station near one hazard while the engine
   receives a scripted evidence pattern for the selected trust test.
 """
@@ -27,6 +29,7 @@ SCENARIO_NAMES: tuple[str, ...] = (
     "other_lane_disagree",
     "false_stain",
     "camera_stall",
+    "multihop_relay_chain",
 )
 
 DEFAULT_TICK_HZ = 10.0
@@ -48,6 +51,12 @@ DRIFT_OFFSET_CM = 14.0
 CAMERA_STALL_FPS_X10 = 4  # 0.4 FPS, below the 1.0 FPS abstain threshold
 CAMERA_STALL_TICK = 8  # 0.8 s into a running camera_stall scenario
 RELAY_COUNT = 8  # plus the original Car A report = 9 total reports
+
+# Virtual car default parameters (used when car_count > 2 in live mode)
+VIRTUAL_CAR_SPEEDS_CM_S = [32.0, 38.0, 34.0, 40.0, 30.0, 36.0]  # C, D, E, F, G, H
+VIRTUAL_CAR_START_OFFSETS_CM = [10.0, 40.0, 70.0, 100.0, 130.0, 160.0]  # C–H staggered
+VIRTUAL_CAR_LANES = [1, 2, 1, 2, 1, 2]  # Alternating lanes
+VIRTUAL_CAR_PHASES = [0.5, 1.2, 1.9, 2.6, 3.3, 4.0]  # Varied phase offsets
 
 
 def _now_ms() -> int:
@@ -92,6 +101,7 @@ class TrackSimulator:
         self.running = False
         self.scenario: str | None = None
         self.tick_count = 0
+        self._car_count = 2  # Default to 2 cars (A, B) for hardware parity
         self._cars: dict[str, CarState] = {}
         self._outbox: list[PacketLog] = []
         self._env_hazards: dict[str, TrackHazard] = {}
@@ -101,6 +111,19 @@ class TrackSimulator:
         self._drift: _Drift | None = None
         self._initialize_default_live()
         self.running = bool(running)
+
+    @property
+    def car_count(self) -> int:
+        return self._car_count
+
+    def set_car_count(self, n: int) -> None:
+        """Adjust the number of active vehicles (2–8). A and B are HW; C–H are SIM."""
+        n = max(2, min(8, int(n)))
+        if n == self._car_count:
+            return
+        self._car_count = n
+        if self.scenario is None:
+            self._initialize_default_live()
 
     # -- public properties -------------------------------------------------
     @property
@@ -139,10 +162,16 @@ class TrackSimulator:
             "H-0120-L1": TrackHazard("H-0120-L1", 120.0, 1, "POT"),
             "H-0188-L1": TrackHazard("H-0188-L1", 188.0, 1, "FLT"),
         }
+        t = self.tick_count * DEFAULT_TICK_DT
         self._cars = {
-            "A": self._live_car_state("A", self.tick_count * DEFAULT_TICK_DT),
-            "B": self._live_car_state("B", self.tick_count * DEFAULT_TICK_DT),
+            "A": self._live_car_state("A", t, is_virtual=False),
+            "B": self._live_car_state("B", t, is_virtual=False),
         }
+        # Spawn virtual cars C–H if car_count > 2
+        if self._car_count > 2:
+            for i in range(self._car_count - 2):
+                car_id = chr(ord("C") + i)
+                self._cars[car_id] = self._live_virtual_car_state(car_id, t, i)
 
     def reset(self) -> None:
         """Reset the simulator run to the initial default-live grid (paused)."""
@@ -254,6 +283,47 @@ class TrackSimulator:
             )
             self._emit(self._claim(hazard.uid, hazard.pos_cm, hazard.lane, "A", "POT", 1, now + 0, 8.3))
             self._emit(self._claim(hazard.uid, hazard.pos_cm, hazard.lane, "B", "POT", 1, now + 2, 9.5))
+        elif name == "multihop_relay_chain":
+            hazard = TrackHazard("H-0120-L1", 120.0, 1, "POT")
+            # Ensure at least 4 cars (A, B, C, D) for the relay chain
+            if self._car_count < 4:
+                self._car_count = 4
+            self._configure_scenario(
+                hazard=hazard,
+                cars=[
+                    ScenarioCar("A", 1, 70.0, phase=0.0),
+                    ScenarioCar("B", 1, 50.0, phase=1.5),  # B positioned before hazard for later independent detection
+                    ScenarioCar("C", 1, 90.0, phase=0.8),
+                    ScenarioCar("D", 1, 115.0, phase=2.1),
+                ],
+            )
+            # A detects the pothole (origin A, hop 0) -> CANDIDATE
+            self._emit(self._claim(hazard.uid, hazard.pos_cm, hazard.lane, "A", "POT", 1, now + 0, 8.0))
+            # Relays propagate A -> C (hop 1) -> D (hop 2) -> B (hop 3)
+            # All keep origin_id="A", all logged as DEDUPED
+            relay_hops = [
+                ("C", "RSU-1", 1, now + 2, 16.0),
+                ("D", "RSU-2", 2, now + 3, 18.5),
+                ("B", "RSU-3", 3, now + 4, 21.0),
+            ]
+            for src_id, rsu, hop, ts, latency in relay_hops:
+                result = self.engine.submit_camera(
+                    uid=hazard.uid,
+                    pos_cm=hazard.pos_cm,
+                    lane=hazard.lane,
+                    origin_id="A",
+                    label="POT",
+                    source_id=rsu,
+                    hop=hop,
+                    ts_ms=ts,
+                    latency_ms=latency,
+                    reporter_lane=1,
+                    is_relay=True,
+                )
+                self._emit(result)
+            # NOTE: B's independent detection (origin_id="B", hop=0) is NOT emitted here.
+            # It will be triggered by the test after starting the simulator, to verify
+            # the transition from CANDIDATE (1 source) -> VERIFIED (2 sources).
         else:  # pragma: no cover - guarded above
             raise ValueError(f"Unknown scenario: {name}")
 
@@ -408,8 +478,9 @@ class TrackSimulator:
         if self.scenario is None:
             t = self.tick_count * DEFAULT_TICK_DT
             updated: dict[str, CarState] = {}
+            # Hardware cars A and B
             for car_id in ("A", "B"):
-                state = self._live_car_state(car_id, t)
+                state = self._live_car_state(car_id, t, is_virtual=False)
                 if self._drift is not None and self._drift.car_id == car_id:
                     state = state.model_copy(
                         update={
@@ -418,11 +489,24 @@ class TrackSimulator:
                         }
                     )
                 updated[car_id] = state
+            # Virtual cars C–H
+            if self._car_count > 2:
+                for i in range(self._car_count - 2):
+                    car_id = chr(ord("C") + i)
+                    state = self._live_virtual_car_state(car_id, t, i)
+                    if self._drift is not None and self._drift.car_id == car_id:
+                        state = state.model_copy(
+                            update={
+                                "pos_cm": round(_clamp_pos(state.pos_cm + self._drift.offset_cm), 2),
+                                "abstain_reason": f"Encoder/GPS drift +{self._drift.offset_cm:.0f} cm",
+                            }
+                        )
+                    updated[car_id] = state
             self._cars = updated
         else:
             self._recompute_scenario_cars(self.tick_count * DEFAULT_TICK_DT)
 
-    def _live_car_state(self, car_id: str, t: float) -> CarState:
+    def _live_car_state(self, car_id: str, t: float, *, is_virtual: bool = False) -> CarState:
         # Both vehicles travel Lane 1 as a spaced platoon, so each independently
         # sights every hazard on the loop and can corroborate it without the
         # cars looking bunched together on the track.
@@ -437,6 +521,26 @@ class TrackSimulator:
             speed=LIVE_SPEED_CM_S,
             phase=0.0 if car_id == "A" else 1.3,
             t=t,
+            is_virtual=is_virtual,
+        )
+
+    def _live_virtual_car_state(self, car_id: str, t: float, index: int) -> CarState:
+        """Generate state for virtual cars C–H with staggered positions and varied speeds."""
+        speed = VIRTUAL_CAR_SPEEDS_CM_S[index % len(VIRTUAL_CAR_SPEEDS_CM_S)]
+        start_offset = VIRTUAL_CAR_START_OFFSETS_CM[index % len(VIRTUAL_CAR_START_OFFSETS_CM)]
+        lane = VIRTUAL_CAR_LANES[index % len(VIRTUAL_CAR_LANES)]
+        phase = VIRTUAL_CAR_PHASES[index % len(VIRTUAL_CAR_PHASES)]
+        loop_len = 210.0  # Slightly different loop length for virtual cars
+        loop_start = 20.0
+        pos = loop_start + ((speed * t + start_offset) % loop_len)
+        return self._make_car_state(
+            car_id=car_id,
+            pos=_clamp_pos(pos),
+            lane=lane,
+            speed=speed,
+            phase=phase,
+            t=t,
+            is_virtual=True,
         )
 
     def _make_car_state(
@@ -451,6 +555,7 @@ class TrackSimulator:
         fps_x10: int | None = None,
         abstain_reason: str | None = None,
         cam_override: tuple[CamLabel, float, float] | None = None,
+        is_virtual: bool = False,
     ) -> CarState:
         detected: TrackHazard | None = None
         if cam_override is None:
@@ -477,10 +582,12 @@ class TrackSimulator:
                 break
 
         if fps_x10 is None:
-            fps_x10 = 300 if (int(t * 10) + (0 if car_id == "A" else 3)) % 19 != 0 else 288
+            # Use car_id hash for varied FPS pattern across A–H
+            seed = sum(ord(c) for c in car_id)
+            fps_x10 = 300 if (int(t * 10) + seed) % 19 != 0 else 288
 
         return CarState(
-            id=car_id,  # type: ignore[arg-type]
+            id=car_id,
             pos_cm=round(_clamp_pos(pos), 2),
             lane=lane,
             speed_cm_s=round(max(0.0, speed), 2),
@@ -490,6 +597,7 @@ class TrackSimulator:
             fps_x10=int(fps_x10),
             imu_peak_g=round(max(0.0, imu), 2),
             abstain_reason=abstain_reason,
+            is_virtual=is_virtual,
         )
 
     def _recompute_scenario_cars(self, t: float) -> None:

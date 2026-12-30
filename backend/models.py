@@ -6,7 +6,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-CarId = Literal["A", "B"]
+CarId = str  # Supports "A" through "H" (A/B = HW, C-H = SIM)
 Lane = Literal[1, 2]
 CamLabel = Literal["POT", "BRK", "FLT", "CLR"]
 HazardState = Literal["CANDIDATE", "VERIFIED", "UNCERTAIN", "EXPIRED"]
@@ -29,6 +29,7 @@ class CarState(BaseModel):
     fps_x10: int
     imu_peak_g: float
     abstain_reason: Optional[str] = None
+    is_virtual: bool = False  # False for A/B (HW), True for C-H (SIM)
 
 
 class HazardEvent(BaseModel):
