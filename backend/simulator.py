@@ -32,6 +32,14 @@ SCENARIO_NAMES: tuple[str, ...] = (
 DEFAULT_TICK_HZ = 10.0
 DEFAULT_TICK_DT = 0.1
 LOOKAHEAD_CM = 56.0
+# Centre-to-centre gap between the two live-loop vehicles. Wide enough that
+# the car glyphs never overlap on the virtual track, yet tight enough that both
+# vehicles still sight each hazard inside the hazard TTL window.
+LIVE_CAR_SPACING_CM = 50.0
+LIVE_SPEED_CM_S = 36.0
+LIVE_LOOP_START_CM = 30.0
+LIVE_LOOP_LENGTH_CM = 205.0
+LIVE_CAR_OFFSETS_CM = {"A": 36.0, "B": 36.0 + LIVE_CAR_SPACING_CM}
 # Short enough that live-loop hazards expire between vehicle passes, long
 # enough to stay fresh while either vehicle is still approaching.
 HAZARD_TTL_MS = 2500
@@ -170,8 +178,8 @@ class TrackSimulator:
             self._configure_scenario(
                 hazard=TrackHazard("H-0120-L1", 120.0, 1, "POT"),
                 cars=[
-                    ScenarioCar("A", 1, 88.0, phase=0.0),
-                    ScenarioCar("B", 1, 102.0, phase=1.7),
+                    ScenarioCar("A", 1, 70.0, phase=0.0),
+                    ScenarioCar("B", 1, 112.0, phase=1.7),
                 ],
             )
             self._emit(self._claim("H-0120-L1", 120.0, 1, "A", "POT", 1, now + 0, 8.2))
@@ -206,8 +214,8 @@ class TrackSimulator:
             self._configure_scenario(
                 hazard=hazard,
                 cars=[
-                    ScenarioCar("A", 1, 90.0, phase=0.0),
-                    ScenarioCar("B", 2, 104.0, phase=1.3),
+                    ScenarioCar("A", 1, 78.0, phase=0.0),
+                    ScenarioCar("B", 2, 112.0, phase=1.3),
                 ],
             )
             self._emit(self._claim(hazard.uid, hazard.pos_cm, hazard.lane, "A", "POT", 1, now + 0, 8.4))
@@ -230,7 +238,7 @@ class TrackSimulator:
                 hazard=hazard,
                 cars=[
                     ScenarioCar("A", 1, 90.0, phase=0.0),
-                    ScenarioCar("B", 2, 52.0, phase=1.9),
+                    ScenarioCar("B", 2, 42.0, phase=1.9),
                 ],
             )
             self._emit(self._claim(hazard.uid, hazard.pos_cm, hazard.lane, "A", "POT", 1, now + 0, 8.1))
@@ -240,8 +248,8 @@ class TrackSimulator:
             self._configure_scenario(
                 hazard=hazard,
                 cars=[
-                    ScenarioCar("A", 1, 86.0, phase=0.0),
-                    ScenarioCar("B", 1, 100.0, phase=1.5),
+                    ScenarioCar("A", 1, 70.0, phase=0.0),
+                    ScenarioCar("B", 1, 112.0, phase=1.5),
                 ],
             )
             self._emit(self._claim(hazard.uid, hazard.pos_cm, hazard.lane, "A", "POT", 1, now + 0, 8.3))
@@ -415,15 +423,18 @@ class TrackSimulator:
             self._recompute_scenario_cars(self.tick_count * DEFAULT_TICK_DT)
 
     def _live_car_state(self, car_id: str, t: float) -> CarState:
-        # Both vehicles travel Lane 1 as a loose platoon 16 cm apart, so each
-        # independently sights every hazard on the loop and can corroborate it.
-        offset = 36.0 if car_id == "A" else 52.0
-        pos = 30.0 + ((36.0 * t + offset) % 205.0)
+        # Both vehicles travel Lane 1 as a spaced platoon, so each independently
+        # sights every hazard on the loop and can corroborate it without the
+        # cars looking bunched together on the track.
+        offset = LIVE_CAR_OFFSETS_CM[car_id]
+        pos = LIVE_LOOP_START_CM + (
+            (LIVE_SPEED_CM_S * t + offset) % LIVE_LOOP_LENGTH_CM
+        )
         return self._make_car_state(
             car_id=car_id,
             pos=_clamp_pos(pos),
             lane=1,
-            speed=36.0,
+            speed=LIVE_SPEED_CM_S,
             phase=0.0 if car_id == "A" else 1.3,
             t=t,
         )
