@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: v2v-dashboard
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: main
+    autoDeployTrigger: commit
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: V2V_DB_PATH
+        value: /tmp/v2v_logs.db

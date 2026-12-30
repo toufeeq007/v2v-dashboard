@@ -1,0 +1,159 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    overflow: hidden;
+    background-color: #0b0f17;
+    background-image:
+      radial-gradient(circle at 18% -10%, rgba(34, 211, 238, 0.08), transparent 36%),
+      radial-gradient(circle at 88% 0%, rgba(52, 211, 153, 0.05), transparent 32%),
+      linear-gradient(180deg, #0b0f17 0%, #090d14 100%);
+    color: #e2e8f0;
+    font-family:
+      Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button {
+    font: inherit;
+  }
+
+  ::selection {
+    background: rgba(34, 211, 238, 0.25);
+    color: #f8fafc;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #334155 transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: #334155;
+  }
+}
+
+@layer components {
+  .console-card {
+    position: relative;
+    border-radius: 0.75rem;
+    border: 1px solid #1f2937;
+    background:
+      linear-gradient(180deg, rgba(17, 24, 39, 0.96) 0%, rgba(13, 20, 32, 0.97) 100%);
+    box-shadow:
+      0 18px 40px -28px rgba(0, 0, 0, 0.9),
+      inset 0 1px 0 rgba(255, 255, 255, 0.025);
+  }
+
+  .section-kicker {
+    @apply font-mono text-[9.5px] font-medium uppercase tracking-[0.2em] text-slate-500;
+  }
+
+  .control-btn {
+    @apply inline-flex h-7 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50 disabled:cursor-not-allowed disabled:opacity-40;
+  }
+
+  .control-btn-neutral {
+    @apply border-line bg-[#0d1522] text-slate-300 hover:border-slate-600 hover:bg-slate-800/70 hover:text-slate-50;
+  }
+
+  .control-btn-cyan {
+    @apply border-cyan-400/35 bg-cyan-400/10 text-cyan-200 hover:border-cyan-300/60 hover:bg-cyan-400/20 hover:text-cyan-50;
+  }
+
+  .control-btn-amber {
+    @apply border-amber-400/35 bg-amber-400/[0.06] text-amber-300 hover:border-amber-300/60 hover:bg-amber-400/15 hover:text-amber-100;
+  }
+
+  .control-btn-rose {
+    @apply border-rose-400/35 bg-rose-400/[0.06] text-rose-300 hover:border-rose-300/60 hover:bg-rose-400/15 hover:text-rose-100;
+  }
+
+  .top-tab {
+    @apply inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 font-mono text-[10px] font-medium tracking-[0.01em] text-slate-500 transition-colors duration-150 hover:bg-slate-800/50 hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50;
+  }
+
+  .top-tab-active {
+    @apply bg-slate-800/90 text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_1px_2px_rgba(0,0,0,0.35)];
+  }
+
+  .mode-btn {
+    @apply inline-flex h-6 min-w-[46px] items-center justify-center rounded-md px-2 font-mono text-[10px] font-semibold tracking-[0.08em] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50;
+  }
+}
+
+@layer utilities {
+  .car-motion {
+    transition: transform 180ms linear;
+    will-change: transform;
+  }
+
+  .hazard-motion {
+    transition: transform 220ms ease-out;
+    will-change: transform;
+  }
+
+  .track-stage {
+    background-image:
+      radial-gradient(ellipse at 50% 48%, rgba(34, 211, 238, 0.055), transparent 58%),
+      radial-gradient(circle, rgba(148, 163, 184, 0.13) 1px, transparent 1px);
+    background-size:
+      100% 100%,
+      22px 22px;
+    background-position:
+      center,
+      center;
+  }
+
+  .track-svg text {
+    user-select: none;
+  }
+
+  .hazard-marker {
+    cursor: pointer;
+    outline: none;
+    transition: filter 140ms ease;
+  }
+
+  .hazard-marker:hover {
+    filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.22));
+  }
+
+  .hazard-marker .hazard-focus-ring {
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+
+  .hazard-marker:focus-visible .hazard-focus-ring {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .car-motion,
+  .hazard-motion {
+    transition-duration: 0ms;
+  }
+}
